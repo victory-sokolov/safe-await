@@ -73,7 +73,7 @@
         "@types/node": "26.6.12",
         "@vitest/coverage-v8": "5.1.2",
         "@vsokolov/oxc-config": "1.5.4",
-        "oxfmt": "0.84.0",
+        "oxfmt": "0.83.0",
         "oxlint": "1.99.0",
         "oxlint-tsgolint": "7.1.2000",
         "rollup": "5.2.1",
