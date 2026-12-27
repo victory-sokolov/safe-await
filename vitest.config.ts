@@ -2,14 +2,11 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
     test: {
-        globals: true,
         environment: 'node',
-        include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
-        exclude: ['node_modules', 'dist'],
-    },
-    resolve: {
-        alias: {
-            '@': '/src',
+        include: ['tests/**/*.test.ts'],
+        coverage: {
+            include: ['src/**/*.ts'],
+            thresholds: { lines: 85, statements: 85, branches: 75, functions: 85 },
         },
     },
 });

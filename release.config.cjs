@@ -1,34 +1,22 @@
-const config = {
+module.exports = {
     branches: ['main', 'next'],
     plugins: [
-        '@semantic-release/commit-analyzer',
-        {
-            preset: 'angular',
-            releaseRules: [
-                {
-                    type: 'docs',
-                    scope: 'README',
-                    release: 'patch',
-                    emoji: '📝',
-                },
-                { type: 'refactor', release: 'patch', emoji: '♻️' },
-                { type: 'style', release: 'patch', emoji: '💄' },
-                { type: 'feat', release: 'minor', emoji: '✨' },
-                { type: 'fix', release: 'patch', emoji: '🐛' },
-                { type: 'ci', release: 'patch', emoji: '👷' },
-            ],
-        },
-        '@semantic-release/release-notes-generator',
         [
-            '@semantic-release/changelog',
+            '@semantic-release/commit-analyzer',
             {
-                changelogFile: 'CHANGELOG.md',
+                preset: 'angular',
+                releaseRules: [
+                    { type: 'docs', scope: 'README', release: 'patch' },
+                    { type: 'refactor', release: 'patch' },
+                    { type: 'style', release: 'patch' },
+                    { type: 'ci', release: 'patch' },
+                ],
             },
         ],
+        '@semantic-release/release-notes-generator',
+        ['@semantic-release/changelog', { changelogFile: 'CHANGELOG.md' }],
         '@semantic-release/npm',
-        '@semantic-release/git',
+        ['@semantic-release/git', { assets: ['CHANGELOG.md', 'package.json'] }],
         '@semantic-release/github',
     ],
 };
-
-module.exports = config;

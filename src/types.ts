@@ -1,29 +1,31 @@
-// Generic HTTP response interface
-interface HttpResponse<T = any> {
+export type HttpResponse<T = unknown> = {
     data: T;
     status: number;
     statusText?: string;
-    headers?: any;
-}
+    headers?: unknown;
+};
 
-// Type definitions for different HTTP client responses
-interface FetchResponse<T = any> extends Response {
-    data?: T;
-}
-
-// Error response interface
-interface HttpError<T = any> extends Error {
-    response?: {
-        data: T;
-        status: number;
-        statusText?: string;
-        headers?: any;
-    };
+export type HttpError = Error & {
+    response?: HttpResponse;
     status?: number;
     statusCode?: number;
-}
+};
 
-// Return type for safeAwait - [error, data, statusCode]
-type SafeAwaitResult<T> = [Error, any, number] | [undefined, T, number];
+export type SafeAwaitResult<T, TError = unknown> =
+    | [error: undefined, data: T, status: number]
+    | [error: HttpError, data: TError | undefined, status: number];
 
-export type { HttpError, HttpResponse, SafeAwaitResult };
+export type Awaitable<T> = PromiseLike<T> | (() => T | PromiseLike<T>);
+
+export type SafeAwaitOptions = {
+    finally?: () => unknown;
+    rethrowNativeErrors?: boolean;
+};
+
+export type SafeAwaitConfig = SafeAwaitOptions | (() => unknown);
+
+export type UndiciResponse<T = unknown> = {
+    statusCode: number;
+    headers?: unknown;
+    body: T;
+};
