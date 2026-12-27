@@ -53,18 +53,19 @@
         "node": ">=22.13.0"
     },
     "scripts": {
-        "build": "rollup -c",
+        "build": "rollup -c && bun run test:package",
         "test": "vitest run",
         "test:no-watch": "vitest run",
         "test:watch": "vitest",
         "test:coverage": "vitest run --coverage",
         "lint": "oxlint src",
         "lint:fix": "oxlint --fix src",
-        "format": "oxfmt src tests rollup.config.js oxlint.config.mts oxfmt.config.mts vitest.config.ts",
-        "format:check": "oxfmt --check src tests rollup.config.js oxlint.config.mts oxfmt.config.mts vitest.config.ts",
+        "format": "oxfmt src tests scripts rollup.config.js oxlint.config.mts oxfmt.config.mts vitest.config.ts",
+        "format:check": "oxfmt --check src tests scripts rollup.config.js oxlint.config.mts oxfmt.config.mts vitest.config.ts",
         "typecheck": "tsc --noEmit",
         "prepublishOnly": "bun run typecheck && bun run test && bun run build",
-        "semantic-release": "semantic-release"
+        "semantic-release": "semantic-release",
+        "test:package": "node scripts/check-package.ts"
     },
     "devDependencies": {
         "@semantic-release/changelog": "8.0.0",

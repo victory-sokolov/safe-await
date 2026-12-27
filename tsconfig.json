@@ -18,6 +18,7 @@
     "include": [
         "src",
         "tests",
+        "scripts",
         "vitest.config.ts",
         "oxlint.config.mts",
         "oxfmt.config.mts"

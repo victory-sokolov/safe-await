@@ -10,20 +10,9 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  lint-test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/install-deps
-      - run: bun run lint
-      - run: bun run format:check
-      - run: bun run typecheck
-      - run: bun run test:coverage
-      - run: bun run build
-      - run: node --input-type=module -e "import { safeAwait } from '@vsokolov/safe-await'; if ((await safeAwait(Promise.resolve(42)))[1] !== 42) process.exit(1)"
-      - run: node -e "require('@vsokolov/safe-await').safeAwait(Promise.resolve(42)).then(result => { if (result[1] !== 42) process.exit(1) })"
+  ci:
+    uses: victory-sokolov/github-actions/.github/workflows/node-ci.yml@main
+    with:
+      skip-build: false
+      upload-coverage: true
