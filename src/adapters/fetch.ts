@@ -1,51 +1,39 @@
-import type { HttpError, SafeAwaitResult } from '@/types';
-import { safeAwait } from '@/safe-await';
+import { createHttpError } from '../errors';
+import { execute } from '../safe-await';
+import type { Awaitable, HttpResponse, SafeAwaitConfig, SafeAwaitResult } from '../types';
+import { readBody } from './body';
 
+async function normalize(response: Response): Promise<HttpResponse> {
+    const metadata = {
+        headers: response.headers,
+        status: response.status,
+        statusText: response.statusText,
+    };
 
-export const safeAwaitFetch = async <T = any>(
-    promise: Promise<Response>,
-    finallyFunc?: () => unknown
-): Promise<SafeAwaitResult<T>> => {
-    const enhancedPromise = promise.then(async (response) => {
-        let data: T;
+    try {
+        const data =
+            response.body === null
+                ? undefined
+                : await readBody(
+                      response,
+                      response.headers.get('content-type'),
+                      response.status,
+                  );
+        return { ...metadata, data };
+    } catch (error_) {
+        const error = createHttpError({ ...metadata, data: undefined });
+        throw Object.assign(error, {
+            message: 'Failed to read HTTP response',
+            cause: error_,
+        });
+    }
+}
 
-        // Clone response to avoid consuming the body multiple times
-        const responseClone = response.clone();
-
-        try {
-            // Try to parse as JSON first
-            const contentType = response.headers.get('content-type');
-            if (contentType && contentType.includes('application/json')) {
-                data = await response.json();
-            } else if (contentType && contentType.includes('text/')) {
-                data = (await response.text()) as unknown as T;
-            } else {
-                data = (await response.blob()) as unknown as T;
-            }
-        } catch (parseError) {
-            // If parsing fails, use the raw response
-            data = responseClone as unknown as T;
-        }
-
-        // For fetch, we need to manually handle non-2xx status codes
-        if (!response.ok) {
-            const error = new Error(
-                `HTTP Error: ${response.status} ${response.statusText}`
-            ) as HttpError<T>;
-            error.response = {
-                data,
-                status: response.status,
-                statusText: response.statusText,
-                headers: response.headers,
-            };
-            error.status = response.status;
-            throw error;
-        }
-
-        // Attach data to response for normalization
-        (response as any).data = data;
-        return response;
-    });
-
-    return safeAwait<T>(enhancedPromise, finallyFunc);
-};
+export async function safeAwaitFetch<T = unknown, TError = unknown>(
+    input: Awaitable<Response>,
+    config?: SafeAwaitConfig,
+): Promise<SafeAwaitResult<T, TError>> {
+    return execute(input, normalize, config, false) as Promise<
+        SafeAwaitResult<T, TError>
+    >;
+}

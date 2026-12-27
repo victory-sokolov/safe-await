@@ -1,17 +1,11 @@
-name: Setup pnpm Reusable Workflow
-description: Install pnpm and dependencies
-
+name: Setup Node and Bun
+description: Install runtime and locked dependencies
 runs:
   using: composite
   steps:
-    - name: Checkout code
-      uses: actions/checkout@v4.2.2
-
-    - name: Install pnpm
-      uses: pnpm/action-setup@v4
+    - uses: actions/setup-node@v6
       with:
-        run_install: false
-
-    - name: Install Dependencies
-      shell: sh
-      run: pnpm install
+        node-version-file: .nvmrc
+    - uses: oven-sh/setup-bun@v2
+    - run: bun install --frozen-lockfile
+      shell: bash

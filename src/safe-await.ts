@@ -1,167 +1,134 @@
-import type { HttpError, HttpResponse, SafeAwaitResult } from './types';
+import {
+    createHttpError,
+    isHttpResponse,
+    isNativeError,
+    isRecord,
+    normalizeError,
+} from './errors';
+import type {
+    Awaitable,
+    HttpResponse,
+    SafeAwaitConfig,
+    SafeAwaitOptions,
+    SafeAwaitResult,
+    UndiciResponse,
+} from './types';
 
-const nativeExceptions = [
-    EvalError,
-    RangeError,
-    ReferenceError,
-    SyntaxError,
-    TypeError,
-    URIError,
-].filter((except) => typeof except === 'function');
+const DEFAULT_SUCCESS_STATUS = 200,
+    DEFAULT_ERROR_STATUS = 500,
+    FIRST_FAILURE_STATUS = 300;
 
-// Throw native errors immediately
-const throwNative = (error: Error) => {
-    for (const Exception of nativeExceptions) {
-        if (error instanceof Exception) {
-            throw error;
+function getOptions(config?: SafeAwaitConfig): SafeAwaitOptions {
+    return typeof config === 'function' ? { finally: config } : (config ?? {});
+}
+
+function getFailure(reason: unknown, rethrow: boolean): SafeAwaitResult<never> {
+    if (rethrow && isNativeError(reason)) {
+        throw reason;
+    }
+
+    const error = normalizeError(reason),
+        status =
+            error.response?.status ??
+            error.status ??
+            error.statusCode ??
+            DEFAULT_ERROR_STATUS;
+    let data: unknown;
+
+    if (error.response) {
+        data = error.response.data;
+    } else if (isRecord(reason)) {
+        data = 'body' in reason ? reason.body : reason.data;
+    }
+
+    if (rethrow && isNativeError(data)) {
+        throw data;
+    }
+
+    return [error, data, status];
+}
+
+export async function execute<TInput, TData>(
+    input: Awaitable<TInput>,
+    normalize: (value: TInput) => HttpResponse<TData> | PromiseLike<HttpResponse<TData>>,
+    config?: SafeAwaitConfig,
+    rethrowDefault = true,
+): Promise<SafeAwaitResult<TData>> {
+    const options = getOptions(config),
+        rethrow = options.rethrowNativeErrors ?? rethrowDefault;
+
+    try {
+        const value = await (typeof input === 'function' ? input() : input),
+            response = await normalize(value);
+
+        if (response.data instanceof Error) {
+            if (rethrow && isNativeError(response.data)) {
+                throw response.data;
+            }
+            return [
+                response.data,
+                undefined,
+                response.status === DEFAULT_SUCCESS_STATUS
+                    ? DEFAULT_ERROR_STATUS
+                    : response.status,
+            ];
         }
-    }
-};
+        if (
+            response.status < DEFAULT_SUCCESS_STATUS ||
+            response.status >= FIRST_FAILURE_STATUS
+        ) {
+            throw createHttpError(response);
+        }
 
-// Utility function to normalize errors from different HTTP clients
-const normalizeError = (error: any): HttpError => {
-    // Axios error
-    if (error.isAxiosError || (error.response && error.config)) {
+        return [undefined, response.data, response.status];
+    } catch (error) {
+        return getFailure(error, rethrow);
+    } finally {
+        await options.finally?.();
+    }
+}
+
+function normalizeResponse(value: unknown): HttpResponse {
+    if (isHttpResponse(value)) {
+        return value;
+    }
+    if (globalThis.Response !== undefined && value instanceof globalThis.Response) {
         return {
-            ...error,
-            response: error.response
-                ? {
-                        data: error.response.data,
-                        status: error.response.status,
-                        statusText: error.response.statusText,
-                        headers: error.response.headers,
-                    }
-                : undefined,
-            status: error.response?.status || error.status,
+            data: value,
+            headers: value.headers,
+            status: value.status,
+            statusText: value.statusText,
         };
     }
-
-    // Fetch error (when response is not ok)
-    if (error instanceof Response) {
-        return {
-            name: 'FetchError',
-            message: `HTTP Error: ${error.status} ${error.statusText}`,
-            response: {
-                data: (error as any).data,
-                status: error.status,
-                statusText: error.statusText,
-                headers: error.headers,
-            },
-            status: error.status,
-        } as HttpError;
+    if (isRecord(value) && typeof value.statusCode === 'number' && 'body' in value) {
+        return { data: value.body, headers: value.headers, status: value.statusCode };
     }
 
-    // Undici error
-    if (error && typeof error === 'object' && 'statusCode' in error) {
-        return {
-            ...error,
-            response: {
-                data: error.body || error.data,
-                status: error.statusCode,
-                headers: error.headers,
-            },
-            status: error.statusCode,
-        };
-    }
+    return { data: value, status: DEFAULT_SUCCESS_STATUS };
+}
 
-    return error;
-};
+export function safeAwait<T>(
+    input: Awaitable<HttpResponse<T> | UndiciResponse<T>>,
+    config?: SafeAwaitConfig,
+): Promise<SafeAwaitResult<T>>;
+export function safeAwait<T>(
+    input: Awaitable<T>,
+    config?: SafeAwaitConfig,
+): Promise<SafeAwaitResult<T>>;
+export async function safeAwait(
+    input: Awaitable<unknown>,
+    config?: SafeAwaitConfig,
+): Promise<SafeAwaitResult<unknown>> {
+    return execute(input, normalizeResponse, config);
+}
 
-// Utility function to normalize responses from different HTTP clients
-const normalizeResponse = <T>(response: any): HttpResponse<T> => {
-    // Axios response
-    if (
-        response
-        && typeof response === 'object'
-        && 'data' in response
-        && 'status' in response
-    ) {
-        return {
-            data: response.data,
-            status: response.status,
-            statusText: response.statusText,
-            headers: response.headers,
-        };
-    }
-
-    // Fetch Response
-    if (response instanceof Response) {
-        return {
-            data: (response as any).data || response,
-            status: response.status,
-            statusText: response.statusText,
-            headers: response.headers,
-        };
-    }
-
-    // Undici response
-    if (response && typeof response === 'object' && 'statusCode' in response) {
-        return {
-            data: response.body || response.data || response,
-            status: response.statusCode,
-            headers: response.headers,
-        };
-    }
-
-    // Default case - treat as raw data
-    return {
-        data: response,
-        status: 200,
-    };
-};
-
-export const safeAwait = <T = any>(
-    promise: Promise<any>,
-    finallyFunc?: () => unknown
-): Promise<SafeAwaitResult<T>> => {
-    return promise
-        .then((response): SafeAwaitResult<T> => {
-            const normalized = normalizeResponse<T>(response);
-
-            // Check if the response data is an Error object
-            if (normalized.data instanceof Error) {
-                throwNative(normalized.data);
-                return [normalized.data, null, normalized.status];
-            }
-
-            return [undefined, normalized.data, normalized.status];
-        })
-        .catch((error): SafeAwaitResult<T> => {
-            const normalizedError = normalizeError(error);
-
-            // Check for native exceptions and re-throw them
-            throwNative(normalizedError);
-
-            const responseData = normalizedError.response?.data;
-            const statusCode
-                = normalizedError.status || normalizedError.statusCode || 500;
-
-            // If response data is also an Error, check for native exceptions
-            if (responseData instanceof Error) {
-                throwNative(responseData);
-            }
-
-            return [normalizedError, responseData, statusCode];
-        })
-        .finally(() => {
-            if (finallyFunc && typeof finallyFunc === 'function') {
-                finallyFunc();
-            }
-        });
-};
-
-export const createSafeAwait = <TResponse, TData = any>(
-    normalizer: (response: TResponse) => HttpResponse<TData>
-) => {
-    return <T = TData>(
-        promise: Promise<TResponse>,
-        finallyFunc?: () => unknown
-    ): Promise<SafeAwaitResult<T>> => {
-        const enhancedPromise = promise.then((response) => {
-            const normalized = normalizer(response);
-            return normalized;
-        });
-
-        return safeAwait<T>(enhancedPromise, finallyFunc);
-    };
-};
+export function createSafeAwait<TResponse, TData>(
+    normalizer: (
+        response: TResponse,
+    ) => HttpResponse<TData> | PromiseLike<HttpResponse<TData>>,
+) {
+    return async (
+        input: Awaitable<TResponse>,
+        config?: SafeAwaitConfig,
+    ): Promise<SafeAwaitResult<TData>> => execute(input, normalizer, config);
+}
